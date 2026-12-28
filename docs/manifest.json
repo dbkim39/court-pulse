@@ -1,0 +1,9 @@
+{
+  "name": "Court Pulse",
+  "short_name": "Court Pulse",
+  "description": "Private daily NBA box-score and waiver analytics feed.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f7f5f0",
+  "theme_color": "#14171a"
+}

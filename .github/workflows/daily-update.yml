@@ -1,0 +1,62 @@
+name: Daily Feed Update
+
+on:
+  schedule:
+    # Daily at 12:00 UTC (7:00 AM EST / 8:00 AM EDT)
+    - cron: "0 12 * * *"
+    # Extra Monday morning refresh before noon ET waiver deadlines
+    - cron: "0 15 * * 1"
+  workflow_dispatch:
+    inputs:
+      backfill_days:
+        description: "Optional: limit backfill to last N days (blank = full season)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  update-feed:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore NBA game-log cache
+        uses: actions/cache@v4
+        with:
+          path: cache/gamelogs.json
+          key: nba-gamelogs-${{ github.run_id }}
+          restore-keys: |
+            nba-gamelogs-
+
+      - name: Build and encrypt daily feed
+        env:
+          SITE_PASSCODE: ${{ secrets.SITE_PASSCODE }}
+          FANTRAX_API_KEY: ${{ secrets.FANTRAX_API_KEY }}
+          FANTRAX_LEAGUE_ID: ${{ secrets.FANTRAX_LEAGUE_ID }}
+          LEAGUE_CONFIG_JSON: ${{ secrets.LEAGUE_CONFIG_JSON }}
+          BACKFILL_DAYS: ${{ github.event.inputs.backfill_days || '' }}
+        run: python3 scripts/build_feed.py
+
+      - name: Commit encrypted feed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/feed.enc.json
+          if git diff --cached --quiet; then
+            echo "No feed changes to commit."
+          else
+            git commit -m "chore: refresh encrypted feed"
+            git push
+          fi

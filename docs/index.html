@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Court Pulse</title>
+  <meta name="description" content="Private daily NBA player trends and free-agent analytics feed." />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#f7f5f0" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- Lock Screen (zero league metadata exposed before decryption) -->
+  <main id="lock-screen" class="lock-screen" aria-label="Passcode unlock">
+    <section class="lock-card">
+      <div class="brand-mark" aria-hidden="true">CP</div>
+      <h1 class="lock-title">Court Pulse</h1>
+      <p class="lock-subtitle">Encrypted daily feed. Enter passcode to decrypt locally in your browser.</p>
+
+      <form id="unlock-form" class="unlock-form" autocomplete="off">
+        <label class="sr-only" for="passcode-input">Passcode</label>
+        <div class="passcode-wrap">
+          <input
+            id="passcode-input"
+            type="password"
+            placeholder="Passcode"
+            autocomplete="current-password"
+            required
+          />
+          <button type="button" id="toggle-pass-btn" class="icon-inline-btn" aria-label="Show passcode">Show</button>
+        </div>
+
+        <label class="remember-row">
+          <input type="checkbox" id="remember-checkbox" checked />
+          <span>Remember on this device</span>
+        </label>
+
+        <button type="submit" id="unlock-btn" class="btn-primary">Unlock Feed</button>
+        <p id="unlock-error" class="error-msg" role="alert" hidden></p>
+      </form>
+    </section>
+  </main>
+
+  <!-- Unlocked Application -->
+  <div id="app-shell" class="app-shell" hidden>
+    <header class="top-bar">
+      <div class="top-bar-inner">
+        <div class="top-left">
+          <span class="brand-mark small" aria-hidden="true">CP</span>
+          <div>
+            <div class="app-name">Court Pulse</div>
+            <div id="meta-line" class="meta-line">Loading…</div>
+          </div>
+        </div>
+
+        <nav class="desktop-nav" aria-label="Primary sections">
+          <button class="nav-tab active" data-tab="fa">Hot FAs</button>
+          <button class="nav-tab" data-tab="claims">Claims <span id="claims-badge-top" class="count-pill">0</span></button>
+          <button class="nav-tab" data-tab="team">My Team</button>
+          <button class="nav-tab" data-tab="all">League Pool</button>
+        </nav>
+
+        <div class="top-actions">
+          <button type="button" id="roster-sync-pill" class="sync-pill" title="Upload Fantrax CSV override">
+            <span class="sync-dot"></span>
+            <span id="roster-sync-text">Roster Sync</span>
+          </button>
+          <button type="button" id="theme-btn" class="btn-ghost" aria-label="Toggle theme">Dark</button>
+          <button type="button" id="lock-btn" class="btn-ghost" aria-label="Lock dashboard">Lock</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Period Summary Strip -->
+      <section id="period-strip" class="period-strip" aria-label="Period overview"></section>
+
+      <!-- TAB 1: Hot Free Agents -->
+      <section id="tab-fa" class="tab-panel active">
+        <div class="controls-bar">
+          <div class="pill-group" role="group" aria-label="Stat window">
+            <button class="seg-btn active" data-window="fp7">7D</button>
+            <button class="seg-btn" data-window="fp14">14D</button>
+            <button class="seg-btn" data-window="fp3">3G</button>
+            <button class="seg-btn" data-window="sFp">Season</button>
+          </div>
+
+          <div class="pill-group" role="group" aria-label="Position filter">
+            <button class="pos-btn active" data-pos="ALL">All</button>
+            <button class="pos-btn" data-pos="G">G</button>
+            <button class="pos-btn" data-pos="F">F</button>
+            <button class="pos-btn" data-pos="C">C</button>
+          </div>
+
+          <div class="search-sort-row">
+            <input type="search" id="fa-search" class="search-input" placeholder="Filter player or team…" />
+            <select id="fa-sort" class="select-input" aria-label="Sort free agents">
+              <option value="hot">Sort: Hot Score</option>
+              <option value="window">Sort: Window FP/G</option>
+              <option value="tr7">Sort: 7D Trend Δ</option>
+              <option value="minD">Sort: Min Surge</option>
+              <option value="pNext">Sort: Next Period Proj</option>
+              <option value="pCurr">Sort: Curr Period Proj</option>
+            </select>
+          </div>
+
+          <div class="toggle-row">
+            <label class="chip-toggle">
+              <input type="checkbox" id="hide-out-toggle" checked />
+              <span>Hide OUT</span>
+            </label>
+            <label class="chip-toggle">
+              <input type="checkbox" id="min-games-toggle" checked />
+              <span>Min 2g (7D)</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="fa-empty-banner" class="info-banner" hidden></div>
+        <div id="fa-list" class="player-list"></div>
+      </section>
+
+      <!-- TAB 2: Monday Claims Shortlist -->
+      <section id="tab-claims" class="tab-panel" hidden>
+        <div class="section-head">
+          <div>
+            <h2>Waiver Claim Shortlist</h2>
+            <p id="claims-subtitle" class="muted">Star free agents from the Hot FAs tab to build your ranked Monday claim list.</p>
+          </div>
+          <div class="section-actions">
+            <button type="button" id="copy-claims-btn" class="btn-secondary">Copy Ranked List</button>
+            <button type="button" id="clear-claims-btn" class="btn-ghost">Clear</button>
+          </div>
+        </div>
+        <div id="claims-list" class="claims-list"></div>
+      </section>
+
+      <!-- TAB 3: My Team & Standings -->
+      <section id="tab-team" class="tab-panel" hidden>
+        <div class="section-head">
+          <div>
+            <h2>Team Roster &amp; Projections</h2>
+            <p class="muted">Formula: ((Season FP/G + Recent FP/G) / 2) × Period Games</p>
+          </div>
+          <select id="team-select" class="select-input" aria-label="Select league team"></select>
+        </div>
+
+        <div id="team-summary" class="kpi-strip"></div>
+        <div id="team-roster-list" class="player-list"></div>
+
+        <div id="standings-block" class="standings-block" hidden>
+          <h3>League Standings &amp; Waiver Order</h3>
+          <div id="standings-table"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Full League Pool -->
+      <section id="tab-all" class="tab-panel" hidden>
+        <div class="controls-bar">
+          <div class="search-sort-row">
+            <input type="search" id="all-search" class="search-input" placeholder="Search any NBA player, team, or owner…" />
+            <select id="all-owner-filter" class="select-input" aria-label="Filter by ownership">
+              <option value="ALL">All Players</option>
+              <option value="FA">Free Agents Only</option>
+              <option value="ROSTERED">Rostered Only</option>
+            </select>
+          </div>
+        </div>
+        <div id="all-list" class="player-list"></div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Tab Bar -->
+    <nav class="mobile-nav" aria-label="Mobile navigation">
+      <button class="mobile-tab active" data-tab="fa">Hot FAs</button>
+      <button class="mobile-tab" data-tab="claims">Claims <span id="claims-badge-bot" class="count-pill">0</span></button>
+      <button class="mobile-tab" data-tab="team">My Team</button>
+      <button class="mobile-tab" data-tab="all">Pool</button>
+    </nav>
+  </div>
+
+  <!-- Player Detail Slide-Over Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="player-drawer" class="player-drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <h2 id="drawer-name">Player</h2>
+        <p id="drawer-sub" class="muted"></p>
+      </div>
+      <button type="button" id="drawer-close" class="btn-ghost" aria-label="Close details">Close</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- Local CSV Roster Override Modal -->
+  <div id="csv-modal-backdrop" class="drawer-backdrop" hidden></div>
+  <section id="csv-modal" class="modal-card" role="dialog" aria-modal="true" aria-labelledby="csv-modal-title" hidden>
+    <div class="drawer-header">
+      <h2 id="csv-modal-title">Roster Filter (Local CSV)</h2>
+      <button type="button" id="csv-close-btn" class="btn-ghost">Close</button>
+    </div>
+    <p class="muted">
+      Drop a Fantrax Players/Roster CSV export to filter out rostered players directly in your browser.
+      Nothing is uploaded — it stays in this browser’s local storage.
+    </p>
+    <label class="dropzone" for="csv-file-input">
+      <input type="file" id="csv-file-input" accept=".csv,text/csv" />
+      <span class="dropzone-title">Choose Fantrax CSV file</span>
+      <span class="muted">Supports standard Fantrax Status/Owner exports</span>
+    </label>
+    <div id="csv-status" class="csv-status"></div>
+    <div class="modal-footer">
+      <button type="button" id="csv-clear-btn" class="btn-ghost">Clear Local CSV</button>
+      <button type="button" id="csv-done-btn" class="btn-primary">Done</button>
+    </div>
+  </section>
+
+  <script src="./js/crypto.js"></script>
+  <script src="./js/csv_filter.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
