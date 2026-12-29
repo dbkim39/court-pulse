@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -39,7 +40,13 @@ class FantraxClient:
         return text.replace(self._api_key, "[REDACTED]") if self._api_key else text
 
     def _post(self, endpoint: str, params: dict[str, Any]) -> Any:
-        url = f"{FXEA_BASE}/{endpoint}"
+        # Non-secret params go in query string AND POST body; apiKey stays strictly in POST body
+        query_items = [
+            f"{urllib.parse.quote_plus(str(k))}={urllib.parse.quote_plus(str(v))}"
+            for k, v in params.items()
+            if k != "apiKey" and v is not None
+        ]
+        url = f"{FXEA_BASE}/{endpoint}" + (f"?{'&'.join(query_items)}" if query_items else "")
         body = {**params, "apiKey": self._api_key}
         raw = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
@@ -77,9 +84,13 @@ class FantraxClient:
         except json.JSONDecodeError:
             raise FantraxError(f"Fantrax {endpoint} returned non-JSON payload.") from None
 
-        if isinstance(parsed, dict) and parsed.get("pageError"):
-            msg = str(parsed["pageError"].get("title") or parsed["pageError"])
-            raise FantraxError(f"Fantrax {endpoint} API error: {self._scrub(msg)}")
+        if isinstance(parsed, dict):
+            if parsed.get("pageError"):
+                msg = str(parsed["pageError"].get("title") or parsed["pageError"])
+                raise FantraxError(f"Fantrax {endpoint} API error: {self._scrub(msg)}")
+            if parsed.get("error") or parsed.get("errorMessage"):
+                msg = str(parsed.get("error") or parsed.get("errorMessage"))
+                raise FantraxError(f"Fantrax {endpoint} error: {self._scrub(msg)}")
 
         return parsed
 
@@ -122,10 +133,21 @@ class FantraxClient:
         rosters_raw = self.get_team_rosters()
         standings_raw = self.get_standings()
 
+        # Safe structural diagnostics (keys & counts only; zero player/team/secret values)
+        r_keys = list(rosters_raw.keys())[:10] if isinstance(rosters_raw, dict) else type(rosters_raw).__name__
+        s_desc = f"list[{len(standings_raw)}]" if isinstance(standings_raw, list) else (
+            list(standings_raw.keys())[:10] if isinstance(standings_raw, dict) else type(standings_raw).__name__
+        )
+        print(f"[fantrax] Shapes -> playerIds={len(player_map)}, rosters={r_keys}, standings={s_desc}")
+
         # Parse rosters
         rostered_by_norm: dict[str, dict[str, Any]] = {}
         teams: dict[str, dict[str, Any]] = {}
-        team_blocks = rosters_raw.get("rosters") if isinstance(rosters_raw, dict) else {}
+        team_blocks = (
+            rosters_raw.get("rosters") or rosters_raw.get("teamRosters")
+            if isinstance(rosters_raw, dict)
+            else {}
+        )
 
         if isinstance(team_blocks, dict):
             for team_id, block in team_blocks.items():
