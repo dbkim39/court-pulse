@@ -911,3 +911,207 @@ html, body {
     display: contents;
   }
 }
+
+/* Lineup Optimizer Styles */
+.period-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.period-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.swaps-card {
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.swaps-card.optimal {
+  background: var(--pos-soft);
+  border-color: color-mix(in srgb, var(--pos) 35%, var(--border));
+}
+
+.swaps-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.swaps-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.88rem;
+}
+
+.swap-tag-in {
+  color: var(--pos);
+  font-weight: 700;
+}
+
+.swap-tag-out {
+  color: var(--neg);
+  font-weight: 700;
+}
+
+.lineup-section {
+  margin-top: 18px;
+}
+
+.lineup-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.lineup-section-head h3 {
+  font-family: var(--font-display);
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.opt-row {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1.6fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.opt-row:hover {
+  border-color: var(--accent);
+}
+
+.opt-row.bench-row {
+  opacity: 0.88;
+}
+
+.slot-pill {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.8rem;
+  text-align: center;
+  padding: 5px 0;
+  border-radius: 7px;
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.slot-pill.slot-G { background: #e8f0fe; color: #1d4ed8; }
+.slot-pill.slot-F { background: #e7f6ec; color: #166534; }
+.slot-pill.slot-C { background: #fdf1e6; color: #b45309; }
+.slot-pill.slot-UT { background: var(--surface-alt); color: var(--ink); }
+.slot-pill.slot-BN { background: transparent; border: 1px solid var(--border); color: var(--ink-muted); }
+
+[data-theme="dark"] .slot-pill.slot-G { background: rgba(96, 165, 250, 0.18); color: #93c5fd; }
+[data-theme="dark"] .slot-pill.slot-F { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+[data-theme="dark"] .slot-pill.slot-C { background: rgba(251, 191, 36, 0.16); color: #fcd34d; }
+
+.badge-b2b {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.badge-swap-in {
+  background: var(--pos-soft);
+  color: var(--pos);
+}
+
+.badge-swap-out {
+  background: var(--neg-soft);
+  color: var(--neg);
+}
+
+.game-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-alt);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.step-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.step-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.step-val {
+  min-width: 28px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.step-val.overridden {
+  color: var(--accent);
+}
+
+@media (max-width: 680px) {
+  .opt-row {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "slot main proj"
+      "slot controls proj";
+    row-gap: 6px;
+  }
+  .opt-row .slot-pill { grid-area: slot; }
+  .opt-row .player-main { grid-area: main; }
+  .opt-row .opt-proj { grid-area: proj; }
+  .opt-row .opt-controls {
+    grid-area: controls;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .opt-row .opt-rate {
+    display: none;
+  }
+}
+
+@media (min-width: 681px) {
+  .opt-row .opt-controls {
+    display: contents;
+  }
+}
+

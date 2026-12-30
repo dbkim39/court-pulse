@@ -102,8 +102,69 @@ class TestScoring(unittest.TestCase):
         self.assertEqual(res["fp7"], 2.5)
         self.assertEqual(res["gCurr"], 2)
         self.assertEqual(res["gNext"], 1)
+        self.assertEqual(res["dCurr"], ["Tue", "Thu"])
+        self.assertEqual(res["dNext"], ["Sat"])
+        self.assertFalse(res["b2bCurr"])
         # ((2.0 + 2.5)/2) * 2 = 4.5
         self.assertAlmostEqual(res["pCurr"], 4.5, places=2)
+
+    def test_b2b_detection(self) -> None:
+        weights = {"pts": 0.10}
+        today = dt.date(2026, 12, 28)
+        windows = semi_weekly_windows(today)
+        games = [{"date": "2026-12-27", "min": 30, "pts": 20, "opp": "LAC"}]
+        sched = {"PHI": ["2026-12-29", "2026-12-30", "2027-01-01"]}
+        res = summarize_player("21", {"name": "Big Man", "team": "PHI", "pos": "C"}, games, weights, today, sched, windows)
+        self.assertTrue(res["b2bCurr"])
+        self.assertFalse(res["b2bNext"])
+        self.assertEqual(res["dCurr"], ["Tue", "Wed"])
+
+
+class TestOptimizer(unittest.TestCase):
+    def test_js_optimizer_slots_sorting_overrides_and_swaps(self) -> None:
+        roster = [
+            {"id": "1", "name": "Alpha Guard", "pos": ["G"], "sFp": 4.0, "fp7": 4.0, "blend": 4.0, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "2", "name": "Zeta Guard", "pos": ["G"], "sFp": 3.5, "fp7": 3.5, "blend": 3.5, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "RESERVE", "inj": None},
+            {"id": "3", "name": "Beta Guard", "pos": ["G"], "sFp": 3.0, "fp7": 3.0, "blend": 3.0, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "4", "name": "Gamma Guard", "pos": ["G"], "sFp": 2.8, "fp7": 2.8, "blend": 2.8, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "5", "name": "Delta Wing", "pos": ["G", "F"], "sFp": 3.8, "fp7": 3.8, "blend": 3.8, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "6", "name": "Echo Wing", "pos": ["F"], "sFp": 3.4, "fp7": 3.4, "blend": 3.4, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "7", "name": "Foxtrot Fwd", "pos": ["F"], "sFp": 3.2, "fp7": 3.2, "blend": 3.2, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "8", "name": "Hotel Fwd", "pos": ["F"], "sFp": 2.6, "fp7": 2.6, "blend": 2.6, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "9", "name": "India Big", "pos": ["F", "C"], "sFp": 5.0, "fp7": 5.0, "blend": 5.0, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "10", "name": "Juliet Center", "pos": ["C"], "sFp": 3.1, "fp7": 3.1, "blend": 3.1, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "11", "name": "Kilo Guard", "pos": ["G"], "sFp": 2.5, "fp7": 2.5, "blend": 2.5, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "12", "name": "Lima Guard", "pos": ["G"], "sFp": 2.4, "fp7": 2.4, "blend": 2.4, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Thu"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "13", "name": "Mike Bench", "pos": ["G"], "sFp": 1.5, "fp7": 1.5, "blend": 1.5, "gCurr": 1, "gNext": 2, "dCurr": ["Tue"], "dNext": ["Fri", "Sun"], "b2bCurr": False, "b2bNext": False, "fxSlot": "ACTIVE", "inj": None},
+            {"id": "14", "name": "Oscar Injured", "pos": ["C"], "sFp": 4.5, "fp7": 4.5, "blend": 4.5, "gCurr": 2, "gNext": 2, "dCurr": ["Tue", "Wed"], "dNext": ["Fri", "Sun"], "b2bCurr": True, "b2bNext": False, "fxSlot": "RESERVE", "inj": {"status": "Out", "note": "Ankle"}},
+        ]
+        js_code = f"""
+        const fs = require('fs');
+        const vm = require('vm');
+        const src = fs.readFileSync({json.dumps(str(ROOT / 'docs/js/optimizer.js'))}, 'utf8');
+        const sandbox = {{ window: {{}} }};
+        vm.runInNewContext(src, sandbox);
+        const res1 = sandbox.window.CourtOptimizer.optimizeLineup({json.dumps(roster)}, 'curr', {{}});
+        const res2 = sandbox.window.CourtOptimizer.optimizeLineup({json.dumps(roster)}, 'curr', {{ '14': 1 }});
+        console.log(JSON.stringify({{ res1, res2 }}));
+        """
+        proc = subprocess.run(["node", "-e", js_code], capture_output=True, text=True, check=True)
+        out = json.loads(proc.stdout.strip())
+        res1 = out["res1"]
+        res2 = out["res2"]
+
+        # Exact 4G, 4F, 2C, 2UT
+        slots = [x["slot"] for x in res1["starters"]]
+        self.assertEqual(slots, ["G", "G", "G", "G", "F", "F", "F", "F", "C", "C", "UT", "UT"])
+        # OUT player (id 14) defaults to 0g and sits on bench
+        starter_ids = {x["id"] for x in res1["starters"]}
+        self.assertNotIn("14", starter_ids)
+        # Swap diff: Zeta Guard (2) IN for Mike Bench (13) OUT
+        self.assertEqual([x["id"] for x in res1["toStart"]], ["2"])
+        self.assertEqual([x["id"] for x in res1["toBench"]], ["13"])
+        self.assertGreater(res1["projGain"], 0)
+        # Overriding Oscar Injured (14) to 1g -> 4.5 pts puts him ahead of Lima Guard (4.8? no, 4.5 < 4.8 so still bench)
+        self.assertEqual([x["effGames"] for x in res2["bench"] if x["id"] == "14"], [1])
 
 
 class TestFantrax(unittest.TestCase):

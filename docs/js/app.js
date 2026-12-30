@@ -20,6 +20,9 @@
     allSearch: "",
     allOwnerFilter: "ALL",
     selectedTeam: "",
+    lineupPeriod: "curr",
+    gameOverrides: { curr: {}, next: {} },
+    lastOptimized: null,
     claims: loadClaims(),
     localCsv: window.CourtCsv.loadLocalRosters(),
   };
@@ -287,15 +290,88 @@
       .join("");
   }
 
+  function renderOptimizerRow(item, { isStarter, hasLiveSlots }) {
+    const p = item.player;
+    const slotLabel = isStarter ? item.slot : "BN";
+    const daysText = item.days && item.days.length ? item.days.join(", ") : "No games";
+    const b2bBadge = item.b2b ? `<span class="badge badge-b2b" title="Back-to-back games in this period">B2B</span>` : "";
+
+    let swapBadge = "";
+    if (hasLiveSlots) {
+      if (isStarter && !item.activeNow) {
+        swapBadge = `<span class="badge badge-swap-in">IN ↑</span>`;
+      } else if (!isStarter && item.activeNow) {
+        swapBadge = `<span class="badge badge-swap-out">OUT ↓</span>`;
+      }
+    }
+
+    return `
+      <article class="opt-row ${isStarter ? "" : "bench-row"}" data-pid="${esc(p.id)}">
+        <span class="slot-pill slot-${esc(slotLabel)}">${esc(slotLabel)}</span>
+
+        <div class="player-main">
+          <div class="player-name-line">
+            <span class="player-name">${esc(p.name)}</span>
+            <span class="badge badge-pos">${esc(p.pos.join("/"))}</span>
+            ${injuryBadgeHtml(p.inj)}
+            ${b2bBadge}
+            ${swapBadge}
+          </div>
+          <div class="player-sub">
+            <span>${esc(p.team || "—")}</span>
+            <span>·</span>
+            <span>${esc(daysText)}</span>
+            <span>·</span>
+            <span class="mono">Szn ${p.sFp.toFixed(2)} / 7D ${p.fp7.toFixed(2)}</span>
+          </div>
+        </div>
+
+        <div class="opt-controls">
+          <div class="stat-cell opt-rate">
+            <div class="stat-k">Rate</div>
+            <div class="stat-v">${item.rate.toFixed(2)}</div>
+            <div class="stat-sub">per g</div>
+          </div>
+
+          <div class="game-stepper" data-stepper-stop="1">
+            <button type="button" class="step-btn" data-step-pid="${esc(p.id)}" data-step-delta="-1" aria-label="Decrease games">−</button>
+            <span class="step-val ${item.hasOverride ? "overridden" : ""}">${item.effGames}g</span>
+            <button type="button" class="step-btn" data-step-pid="${esc(p.id)}" data-step-delta="1" aria-label="Increase games">+</button>
+          </div>
+        </div>
+
+        <div class="stat-cell opt-proj">
+          <div class="stat-k">Proj</div>
+          <div class="stat-v primary">${item.proj.toFixed(2)}</div>
+          <div class="stat-sub">${item.schedGames}g sched</div>
+        </div>
+      </article>
+    `;
+  }
+
   function renderTeamTab() {
     const owners = [...new Set(state.players.map((p) => p.effectiveOwner).filter(Boolean))].sort();
     const select = $("team-select");
     const myTeamCfg = (state.feed.meta.myTeam || "").toLowerCase();
+    const w = state.feed.meta.windows;
+
+    if (w) {
+      $("period-btn-curr").textContent = `Current (${w.current.label})`;
+      $("period-btn-next").textContent = `Next (${w.next.label})`;
+    }
+    document.querySelectorAll(".period-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.period === state.lineupPeriod);
+    });
+
+    const overrides = state.gameOverrides[state.lineupPeriod] || {};
+    $("reset-overrides-btn").hidden = Object.keys(overrides).length === 0;
 
     if (!owners.length) {
       select.innerHTML = `<option value="">No rosters synced yet</option>`;
+      $("team-swaps-card").hidden = true;
       $("team-summary").innerHTML = "";
-      $("team-roster-list").innerHTML = `<div class="period-card"><p class="muted">Connect Fantrax API secrets or upload a Fantrax CSV export to view team rosters and projections.</p></div>`;
+      $("team-starters-list").innerHTML = `<div class="period-card"><p class="muted">Connect Fantrax API secrets or upload a Fantrax CSV export to optimize lineups.</p></div>`;
+      $("team-bench-list").innerHTML = "";
       renderStandings();
       return;
     }
@@ -309,35 +385,79 @@
       .map((o) => `<option value="${esc(o)}" ${o === state.selectedTeam ? "selected" : ""}>${esc(o)}</option>`)
       .join("");
 
-    const roster = state.players
-      .filter((p) => p.effectiveOwner === state.selectedTeam)
-      .sort((a, b) => b.pCurr - a.pCurr);
+    const roster = state.players.filter((p) => p.effectiveOwner === state.selectedTeam);
+    const opt = window.CourtOptimizer.optimizeLineup(roster, state.lineupPeriod, overrides);
+    state.lastOptimized = opt;
 
-    const healthy = roster.filter((p) => !isOutStatus(p.inj));
-    const top12Curr = healthy.slice(0, 12).reduce((s, p) => s + p.pCurr, 0);
-    const top12Next = [...healthy].sort((a, b) => b.pNext - a.pNext).slice(0, 12).reduce((s, p) => s + p.pNext, 0);
-    const injuredCount = roster.filter((p) => p.inj).length;
+    // Swaps Callout Card (when live Fantrax ACTIVE/BENCH slots exist)
+    const swapsEl = $("team-swaps-card");
+    if (opt.hasLiveSlots) {
+      swapsEl.hidden = false;
+      const swapCount = Math.max(opt.toStart.length, opt.toBench.length);
+      if (swapCount === 0) {
+        swapsEl.className = "swaps-card optimal";
+        swapsEl.innerHTML = `
+          <div class="swaps-title">
+            <span>Optimal lineup already set in Fantrax</span>
+            <span class="mono">0 swaps</span>
+          </div>
+          <div class="muted">Your current active 12 matches the highest-projected 4G / 4F / 2C / 2UT lineup for this period.</div>
+        `;
+      } else {
+        swapsEl.className = "swaps-card";
+        const gainStr = opt.projGain > 0 ? `+${opt.projGain.toFixed(2)} pts` : `${opt.projGain.toFixed(2)} pts`;
+        const inList = opt.toStart.map((x) => `${esc(x.player.name)} (${x.slot}, ${x.effGames}g)`).join(", ");
+        const outList = opt.toBench.map((x) => `${esc(x.player.name)} (${x.effGames}g)`).join(", ");
+        swapsEl.innerHTML = `
+          <div class="swaps-title">
+            <span>${swapCount} Swap${swapCount === 1 ? "" : "s"} Recommended vs. Current Fantrax Active</span>
+            <span class="mono">${esc(gainStr)}</span>
+          </div>
+          <div class="swaps-lines">
+            ${inList ? `<div><span class="swap-tag-in">START (IN):</span> ${inList}</div>` : ""}
+            ${outList ? `<div><span class="swap-tag-out">BENCH (OUT):</span> ${outList}</div>` : ""}
+          </div>
+        `;
+      }
+    } else {
+      swapsEl.hidden = true;
+    }
+
+    const b2bCount = [...opt.starters, ...opt.bench].filter((x) => x.b2b).length;
+    const injCount = roster.filter((p) => p.inj).length;
+    const gainKpi = opt.hasLiveSlots
+      ? opt.projGain > 0.005
+        ? `+${opt.projGain.toFixed(2)} pts`
+        : "Optimal ✓"
+      : "—";
 
     $("team-summary").innerHTML = `
       <div class="period-card">
-        <div class="period-label">Roster Size</div>
-        <div class="period-value mono">${roster.length} players</div>
+        <div class="period-label">Optimal Projected</div>
+        <div class="period-value mono">${opt.totalProj.toFixed(2)} pts</div>
       </div>
       <div class="period-card">
-        <div class="period-label">Top-12 Curr Proj</div>
-        <div class="period-value mono">${top12Curr.toFixed(1)} pts</div>
+        <div class="period-label">Starter Games</div>
+        <div class="period-value mono">${opt.totalGames} games</div>
       </div>
       <div class="period-card">
-        <div class="period-label">Top-12 Next Proj</div>
-        <div class="period-value mono">${top12Next.toFixed(1)} pts</div>
+        <div class="period-label">vs. Current Active</div>
+        <div class="period-value mono">${esc(gainKpi)}</div>
       </div>
       <div class="period-card">
-        <div class="period-label">Injury Flags</div>
-        <div class="period-value mono">${injuredCount}</div>
+        <div class="period-label">Flags / B2Bs</div>
+        <div class="period-value mono">${injCount} inj · ${b2bCount} B2B</div>
       </div>
     `;
 
-    $("team-roster-list").innerHTML = roster.map((p) => renderPlayerRow(p)).join("");
+    $("team-starters-list").innerHTML = opt.starters
+      .map((item) => renderOptimizerRow(item, { isStarter: true, hasLiveSlots: opt.hasLiveSlots }))
+      .join("");
+
+    $("team-bench-list").innerHTML = opt.bench
+      .map((item) => renderOptimizerRow(item, { isStarter: false, hasLiveSlots: opt.hasLiveSlots }))
+      .join("");
+
     renderStandings();
   }
 
@@ -663,8 +783,72 @@
       renderTeamTab();
     });
 
-    // Delegate star clicks and player drawer opens
+    document.querySelectorAll(".period-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.lineupPeriod = btn.dataset.period;
+        renderTeamTab();
+      });
+    });
+
+    $("reset-overrides-btn").addEventListener("click", () => {
+      state.gameOverrides[state.lineupPeriod] = {};
+      renderTeamTab();
+    });
+
+    $("copy-lineup-btn").addEventListener("click", async () => {
+      const opt = state.lastOptimized;
+      if (!opt || !opt.starters.length) return;
+      const w = state.feed.meta.windows;
+      const label = state.lineupPeriod === "next" ? w.next.label : w.current.label;
+      const lines = [
+        `${state.selectedTeam} — Optimal Lineup (${label})`,
+        ...opt.starters.map((x) => `${x.slot.padEnd(2)} | ${x.player.name} (${x.effGames}g) — ${x.proj.toFixed(2)}`),
+        `Total: ${opt.totalProj.toFixed(2)} pts (${opt.totalGames} games)`,
+      ];
+      if (opt.toStart.length || opt.toBench.length) {
+        lines.push(`IN: ${opt.toStart.map((x) => x.player.name).join(", ") || "None"}`);
+        lines.push(`OUT: ${opt.toBench.map((x) => x.player.name).join(", ") || "None"}`);
+      }
+      const text = lines.join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        $("copy-lineup-btn").textContent = "Copied!";
+        setTimeout(() => ($("copy-lineup-btn").textContent = "Copy Lineup"), 1500);
+      } catch (_) {
+        alert(text);
+      }
+    });
+
+    // Delegate star clicks, game steppers, and player drawer opens
     document.addEventListener("click", (e) => {
+      const stepBtn = e.target.closest("[data-step-pid]");
+      if (stepBtn) {
+        e.stopPropagation();
+        const pid = stepBtn.dataset.stepPid;
+        const delta = Number(stepBtn.dataset.stepDelta || 0);
+        const opt = state.lastOptimized;
+        if (opt) {
+          const allItems = [...opt.starters, ...opt.bench];
+          const found = allItems.find((x) => x.id === pid);
+          if (found) {
+            const nextVal = Math.max(0, Math.min(5, found.effGames + delta));
+            const map = state.gameOverrides[state.lineupPeriod];
+            if (nextVal === found.defaultGames) {
+              delete map[pid];
+            } else {
+              map[pid] = nextVal;
+            }
+            renderTeamTab();
+          }
+        }
+        return;
+      }
+
+      if (e.target.closest("[data-stepper-stop]")) {
+        e.stopPropagation();
+        return;
+      }
+
       const starBtn = e.target.closest("[data-star]");
       if (starBtn) {
         e.stopPropagation();

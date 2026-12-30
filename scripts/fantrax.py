@@ -143,6 +143,7 @@ class FantraxClient:
         # Parse rosters
         rostered_by_norm: dict[str, dict[str, Any]] = {}
         teams: dict[str, dict[str, Any]] = {}
+        slot_statuses: set[str] = set()
         team_blocks = (
             rosters_raw.get("rosters") or rosters_raw.get("teamRosters")
             if isinstance(rosters_raw, dict)
@@ -163,18 +164,24 @@ class FantraxClient:
                     norm = normalize_name(name)
                     if not norm:
                         continue
-                    pos_raw = str(item.get("position") or p_info.get("pos") or "").upper()
+                    slot_status = str(item.get("status") or "").upper()
+                    if slot_status:
+                        slot_statuses.add(slot_status)
+                    # Prefer full eligibility from playerIds (e.g. G,F) over single active slot position
+                    pos_raw = str(p_info.get("pos") or item.get("position") or "").upper()
                     rostered_by_norm[norm] = {
                         "fxId": fx_id,
                         "name": name,
                         "norm": norm,
                         "owner": team_name,
                         "teamId": str(team_id),
-                        "slot": str(item.get("status") or ""),
+                        "slot": slot_status,
                         "posRaw": pos_raw,
                         "salary": item.get("salary"),
                         "contract": item.get("contract"),
                     }
+        if slot_statuses:
+            print(f"[fantrax] Roster slot statuses: {sorted(slot_statuses)}")
 
         # Parse standings & waiver order (reverse standings)
         standings: list[dict[str, Any]] = []

@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=2" />
+  <link rel="stylesheet" href="./css/styles.css?v=3" />
 </head>
 <body>
   <!-- Lock Screen (zero league metadata exposed before decryption) -->
@@ -139,18 +139,47 @@
         <div id="claims-list" class="claims-list"></div>
       </section>
 
-      <!-- TAB 3: My Team & Standings -->
+      <!-- TAB 3: My Team & Lineup Optimizer -->
       <section id="tab-team" class="tab-panel" hidden>
         <div class="section-head">
           <div>
-            <h2>Team Roster &amp; Projections</h2>
-            <p class="muted">Formula: ((Season FP/G + Recent FP/G) / 2) × Period Games</p>
+            <h2>Lineup Optimizer &amp; Roster</h2>
+            <p class="muted">4 G · 4 F · 2 C · 2 UT · ((Season + Recent) / 2) × Games</p>
           </div>
-          <select id="team-select" class="select-input" aria-label="Select league team"></select>
+          <div class="section-actions">
+            <select id="team-select" class="select-input" aria-label="Select league team"></select>
+          </div>
         </div>
 
+        <div class="controls-bar">
+          <div class="pill-group" role="group" aria-label="Lineup period">
+            <button type="button" class="period-btn active" data-period="curr" id="period-btn-curr">Current Period</button>
+            <button type="button" class="period-btn" data-period="next" id="period-btn-next">Next Period</button>
+          </div>
+          <div class="section-actions">
+            <button type="button" id="copy-lineup-btn" class="btn-secondary">Copy Lineup</button>
+            <button type="button" id="reset-overrides-btn" class="btn-ghost" hidden>Reset Overrides</button>
+          </div>
+        </div>
+
+        <div id="team-swaps-card" class="swaps-card" hidden></div>
         <div id="team-summary" class="kpi-strip"></div>
-        <div id="team-roster-list" class="player-list"></div>
+
+        <div class="lineup-section">
+          <div class="lineup-section-head">
+            <h3>Optimal Starters (12)</h3>
+            <span class="muted">Fantrax order · Tap − / + to adjust games (e.g. B2B or DTD)</span>
+          </div>
+          <div id="team-starters-list" class="player-list"></div>
+        </div>
+
+        <div class="lineup-section">
+          <div class="lineup-section-head">
+            <h3>Bench</h3>
+            <span class="muted">OUT players default to 0g · Tap + to include</span>
+          </div>
+          <div id="team-bench-list" class="player-list"></div>
+        </div>
 
         <div id="standings-block" class="standings-block" hidden>
           <h3>League Standings &amp; Waiver Order</h3>
@@ -219,8 +248,9 @@
     </div>
   </section>
 
-  <script src="./js/crypto.js"></script>
-  <script src="./js/csv_filter.js"></script>
-  <script src="./js/app.js"></script>
+  <script src="./js/crypto.js?v=3"></script>
+  <script src="./js/csv_filter.js?v=3"></script>
+  <script src="./js/optimizer.js?v=3"></script>
+  <script src="./js/app.js?v=3"></script>
 </body>
 </html>

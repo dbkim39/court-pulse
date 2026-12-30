@@ -109,6 +109,7 @@ def build_feed() -> dict[str, Any]:
     }
 
     players_out: list[dict[str, Any]] = []
+    matched_rostered: set[str] = set()
     for pid, entry in cache.get("players", {}).items():
         games_list = list((entry.get("games") or {}).values())
         if not games_list:
@@ -134,7 +135,9 @@ def build_feed() -> dict[str, Any]:
 
         roster_info = rostered.get(norm)
         if roster_info:
+            matched_rostered.add(norm)
             summary["owner"] = roster_info["owner"]
+            summary["fxSlot"] = roster_info.get("slot") or ""
             summary["salary"] = roster_info.get("salary")
             summary["contract"] = roster_info.get("contract")
             if roster_info.get("posRaw"):
@@ -145,6 +148,29 @@ def build_feed() -> dict[str, Any]:
             summary["tags"] = player_tags[norm]
 
         players_out.append(summary)
+
+    # Also include rostered players with 0 games played this season (e.g. long-term IR like Jalen Williams)
+    for norm, roster_info in rostered.items():
+        if norm in matched_rostered:
+            continue
+        pos_raw = roster_info.get("posRaw") or fx_pos_map.get(norm) or "F"
+        stub = summarize_player(
+            player_id=f"fx_{roster_info.get('fxId') or norm}",
+            meta={"name": roster_info.get("name", norm.title()), "team": "", "pos": pos_raw},
+            games=[],
+            weights=weights,
+            today=today,
+            team_schedule=schedule,
+            windows=windows,
+            injury={"status": "Out", "note": "No games played this season"},
+        )
+        stub["owner"] = roster_info["owner"]
+        stub["fxSlot"] = roster_info.get("slot") or ""
+        stub["salary"] = roster_info.get("salary")
+        stub["contract"] = roster_info.get("contract")
+        if norm in player_tags:
+            stub["tags"] = player_tags[norm]
+        players_out.append(stub)
 
     # Sort primarily by Hot Score descending
     players_out.sort(key=lambda p: (p["hot"], p["fp7"], p["sFp"]), reverse=True)

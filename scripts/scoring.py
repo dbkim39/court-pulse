@@ -144,12 +144,16 @@ def summarize_player(
     trend_14d = round(l14_fp - season_fp, 2) if g_14d else 0.0
     min_delta = round(recent_min - season_min, 1) if (g_7d or g_14d) else 0.0
 
-    # Upcoming games count per window
+    # Upcoming games count, day labels, and B2B flags per window
     team = meta.get("team", "")
     dates = team_schedule.get(team, [])
-    curr_g = sum(1 for d in dates if windows["current"]["start"] <= d <= windows["current"]["end"])
-    next_g = sum(1 for d in dates if windows["next"]["start"] <= d <= windows["next"]["end"])
-    week_g = sum(1 for d in dates if windows["week"]["start"] <= d <= windows["week"]["end"])
+    curr_dates = [d for d in dates if windows["current"]["start"] <= d <= windows["current"]["end"]]
+    next_dates = [d for d in dates if windows["next"]["start"] <= d <= windows["next"]["end"]]
+    week_dates = [d for d in dates if windows["week"]["start"] <= d <= windows["week"]["end"]]
+
+    curr_g = len(curr_dates)
+    next_g = len(next_dates)
+    week_g = len(week_dates)
 
     # Projection formula: ((season + recent) / 2) * games
     blended = (season_fp + recent_fp) / 2.0 if (season_fp or recent_fp) else 0.0
@@ -209,6 +213,7 @@ def summarize_player(
         "fp14": round(l14_fp, 2),
         "fp7": round(l7_fp, 2),
         "fp3": round(l3_fp, 2),
+        "blend": round(blended, 3),
         "tr7": trend_7d,
         "tr14": trend_14d,
         "sMin": round(season_min, 1),
@@ -218,16 +223,34 @@ def summarize_player(
         "gCurr": curr_g,
         "gNext": next_g,
         "gWeek": week_g,
+        "dCurr": _day_labels(curr_dates),
+        "dNext": _day_labels(next_dates),
+        "b2bCurr": _has_b2b(curr_dates),
+        "b2bNext": _has_b2b(next_dates),
         "pCurr": proj_curr,
         "pNext": proj_next,
         "box": recent_box,
         "inj": injury,
         "logs": last5,
         "owner": None,
+        "fxSlot": None,
         "salary": None,
         "contract": None,
         "tags": [],
     }
+
+
+def _day_labels(iso_dates: list[str]) -> list[str]:
+    """Convert sorted ISO dates into compact weekday labels (e.g., ['Fri', 'Sun'])."""
+    return [dt.date.fromisoformat(d).strftime("%a") for d in iso_dates]
+
+
+def _has_b2b(iso_dates: list[str]) -> bool:
+    """Return True if any two dates in sorted iso_dates are consecutive calendar days."""
+    if len(iso_dates) < 2:
+        return False
+    parsed = [dt.date.fromisoformat(d) for d in sorted(iso_dates)]
+    return any((parsed[i + 1] - parsed[i]).days == 1 for i in range(len(parsed) - 1))
 
 
 def _map_fantasy_positions(pos_raw: str) -> list[str]:
