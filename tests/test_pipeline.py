@@ -203,5 +203,36 @@ class TestFantrax(unittest.TestCase):
             self.assertNotIn("free guy", snap["rostered"])
 
 
+class TestEspnInjuries(unittest.TestCase):
+    def test_fetch_injuries_extracts_id_from_profile_link_and_name(self) -> None:
+        from espn_nba import fetch_injuries
+
+        fake_payload = {
+            "injuries": [
+                {
+                    "id": "25",
+                    "injuries": [
+                        {
+                            "status": "Out",
+                            "shortComment": "Out following left ankle surgery.",
+                            "details": {"returnDate": "2027-03-01"},
+                            "athlete": {
+                                "displayName": "Sample Star",
+                                "links": [{"href": "https://www.espn.com/nba/player/_/id/4593803/sample-star"}],
+                            },
+                        }
+                    ],
+                }
+            ]
+        }
+        with mock.patch("espn_nba._http_get_json", return_value=fake_payload):
+            by_id, by_name = fetch_injuries()
+
+        self.assertIn("4593803", by_id)
+        self.assertEqual(by_id["4593803"]["status"], "Out")
+        self.assertIn("2027-03-01", by_id["4593803"]["note"])
+        self.assertIn("sample star", by_name)
+
+
 if __name__ == "__main__":
     unittest.main()

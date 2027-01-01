@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import time
 import urllib.error
 import urllib.request
 from typing import Any
+
+from scoring import normalize_name
 
 USER_AGENT = "CourtPulse/1.0 (personal-nba-analytics)"
 BASE_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
@@ -277,24 +280,58 @@ def fetch_upcoming_schedule(today: dt.date, days: int = 14) -> dict[str, list[st
     return {team: sorted(dates) for team, dates in schedule.items()}
 
 
-def fetch_injuries() -> dict[str, dict[str, str]]:
-    """Fetch league-wide NBA injury statuses keyed by ESPN athlete ID."""
-    injuries: dict[str, dict[str, str]] = {}
+_ESPN_ID_RE = re.compile(r"/id/(\d+)")
+
+
+def _extract_athlete_id(athlete: dict[str, Any]) -> str:
+    direct = str(athlete.get("id") or "").strip()
+    if direct:
+        return direct
+    for link in athlete.get("links") or []:
+        href = str(link.get("href") or "")
+        m = _ESPN_ID_RE.search(href)
+        if m:
+            return m.group(1)
+    return ""
+
+
+def fetch_injuries() -> tuple[dict[str, dict[str, str]], dict[str, dict[str, str]]]:
+    """Fetch league-wide NBA injury statuses keyed by (espn_id_map, normalized_name_map)."""
+    by_id: dict[str, dict[str, str]] = {}
+    by_name: dict[str, dict[str, str]] = {}
     try:
         payload = _http_get_json(f"{BASE_URL}/injuries")
-    except Exception:
-        return injuries
+    except Exception as exc:
+        print(f"[espn] Warning: failed to fetch injuries: {exc}")
+        return by_id, by_name
 
     for team_entry in payload.get("injuries", []):
         for item in team_entry.get("injuries", []):
             athlete = item.get("athlete") or {}
-            pid = str(athlete.get("id") or "").strip()
-            if not pid:
+            pid = _extract_athlete_id(athlete)
+            display_name = str(athlete.get("displayName") or athlete.get("fullName") or "").strip()
+            norm = normalize_name(display_name)
+            if not pid and not norm:
                 continue
+
             status = str(item.get("status") or "").strip()
+            details = item.get("details") or {}
+            ret_date = str(details.get("returnDate") or "").strip()
             short_comment = str(item.get("shortComment") or item.get("longComment") or "").strip()
-            injuries[pid] = {
-                "status": status,
-                "note": short_comment[:160],
+            note = short_comment[:160]
+            if ret_date and ret_date not in note:
+                note = f"{note} (Est. return: {ret_date})".strip()
+
+            record = {
+                "status": status or "Out",
+                "note": note,
             }
-    return injuries
+            if ret_date:
+                record["returnDate"] = ret_date
+            if pid:
+                by_id[pid] = record
+            if norm:
+                by_name[norm] = record
+
+    print(f"[espn] Loaded {len(by_name)} injury entries ({len(by_id)} with ESPN ID).")
+    return by_id, by_name

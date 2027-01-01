@@ -17,7 +17,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 from crypto_util import encrypt_payload
 from espn_nba import fetch_injuries, fetch_upcoming_schedule, sync_gamelogs
 from fantrax import FantraxClient, FantraxError, load_rosters_from_csv
-from scoring import DEFAULT_SCORING, _map_fantasy_positions, semi_weekly_windows, summarize_player
+from scoring import DEFAULT_SCORING, _map_fantasy_positions, normalize_name, semi_weekly_windows, summarize_player
 
 ET = ZoneInfo("America/New_York")
 
@@ -69,7 +69,7 @@ def build_feed() -> dict[str, Any]:
 
     print("[espn] Fetching upcoming 14-day NBA schedule & injury report...")
     schedule = fetch_upcoming_schedule(today, days=14)
-    injuries = fetch_injuries()
+    injuries_by_id, injuries_by_name = fetch_injuries()
     windows = semi_weekly_windows(today)
 
     # Fetch league rosters (Fantrax API -> optional CSV fallback -> unconnected mode)
@@ -110,10 +110,16 @@ def build_feed() -> dict[str, Any]:
 
     players_out: list[dict[str, Any]] = []
     matched_rostered: set[str] = set()
+    matched_injuries = 0
     for pid, entry in cache.get("players", {}).items():
         games_list = list((entry.get("games") or {}).values())
         if not games_list:
             continue
+
+        norm_name = normalize_name(entry.get("name", ""))
+        inj = injuries_by_id.get(pid) or injuries_by_name.get(norm_name)
+        if inj:
+            matched_injuries += 1
 
         summary = summarize_player(
             player_id=pid,
@@ -123,7 +129,7 @@ def build_feed() -> dict[str, Any]:
             today=today,
             team_schedule=schedule,
             windows=windows,
-            injury=injuries.get(pid),
+            injury=inj,
         )
 
         norm = summary["norm"]
@@ -149,11 +155,14 @@ def build_feed() -> dict[str, Any]:
 
         players_out.append(summary)
 
-    # Also include rostered players with 0 games played this season (e.g. long-term IR like Jalen Williams)
+    print(f"[espn] Matched {matched_injuries} injury flags onto active player pool.")
+
+    # Also include rostered players with 0 games played this season (e.g. long-term IR)
     for norm, roster_info in rostered.items():
         if norm in matched_rostered:
             continue
         pos_raw = roster_info.get("posRaw") or fx_pos_map.get(norm) or "F"
+        inj = injuries_by_name.get(norm) or {"status": "Out", "note": "No games played this season"}
         stub = summarize_player(
             player_id=f"fx_{roster_info.get('fxId') or norm}",
             meta={"name": roster_info.get("name", norm.title()), "team": "", "pos": pos_raw},
@@ -162,7 +171,7 @@ def build_feed() -> dict[str, Any]:
             today=today,
             team_schedule=schedule,
             windows=windows,
-            injury={"status": "Out", "note": "No games played this season"},
+            injury=inj,
         )
         stub["owner"] = roster_info["owner"]
         stub["fxSlot"] = roster_info.get("slot") or ""
