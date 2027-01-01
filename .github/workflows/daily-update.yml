@@ -2,10 +2,12 @@ name: Daily Feed Update
 
 on:
   schedule:
-    # Daily at 12:00 UTC (7:00 AM EST / 8:00 AM EDT)
+    # Daily at 12:00 UTC (7:00 AM EST / 8:00 AM EDT) — overnight box scores
     - cron: "0 12 * * *"
-    # Extra Monday morning refresh before noon ET waiver deadlines
-    - cron: "0 15 * * 1"
+    # Monday & Friday at 15:00 UTC (10:00 AM EST / 11:00 AM EDT) — period starts & Monday waivers
+    - cron: "0 15 * * 1,5"
+    # Daily at 22:30 UTC (5:30 PM EST / 6:30 PM EDT) — pre-tipoff NBA injury reports
+    - cron: "30 22 * * *"
   workflow_dispatch:
     inputs:
       backfill_days:
